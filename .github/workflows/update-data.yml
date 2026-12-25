@@ -35,7 +35,8 @@ jobs:
     # 스크립트가 Windows 경로(\)를 쓰므로 windows 러너에서 그대로 돌린다.
     # 공개 저장소라 Actions 사용 시간은 무료다.
     runs-on: windows-latest
-    timeout-minutes: 60
+    # 수집을 최대 3번 시도하므로 넉넉히 잡는다.
+    timeout-minutes: 150
 
     steps:
       - name: 저장소 받기
@@ -72,8 +73,26 @@ jobs:
         run: |
           $back  = if ('${{ inputs.months_back }}')  { '${{ inputs.months_back }}' }  else { 2 }
           $ahead = if ('${{ inputs.months_ahead }}') { '${{ inputs.months_ahead }}' } else { 6 }
-          ./update-performances.ps1 -MonthsBack ([int]$back) -MonthsAhead ([int]$ahead) -NoBackup
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # KOPIS가 잠깐 응답하지 않아도 그 주 갱신을 놓치지 않도록, 실패하면 10분 뒤 다시 한다.
+          # 앞선 시도에서 받아 둔 상세 정보는 캐시에 남아 있어 다시 받지 않는다.
+          $maxTry = 3
+          for ($try = 1; $try -le $maxTry; $try++) {
+            $global:LASTEXITCODE = 0
+            try {
+              ./update-performances.ps1 -MonthsBack ([int]$back) -MonthsAhead ([int]$ahead) -NoBackup
+              $ok = ($LASTEXITCODE -eq 0)
+            } catch {
+              Write-Host "$_"
+              $ok = $false
+            }
+            if ($ok) { break }
+            if ($try -eq $maxTry) {
+              Write-Host "::error::데이터 수집이 $maxTry번 모두 실패했습니다."
+              exit 1
+            }
+            Write-Host "::warning::데이터 수집 실패 ($try/$maxTry). 10분 뒤 다시 시도합니다."
+            Start-Sleep -Seconds 600
+          }
 
       - name: 지도 데이터 생성
         shell: pwsh

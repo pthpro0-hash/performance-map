@@ -77,7 +77,7 @@ function Get-PerformanceList {
         foreach ($g in $Genres) {
             $page = 1
             while ($true) {
-                $xml = Invoke-KopisApi -Path 'pblprfr' -ServiceKey $Key -DelayMs $DelayMs -Query @{
+                $xml = Invoke-KopisApi -Path 'pblprfr' -ServiceKey $Key -DelayMs $DelayMs -MaxRetry 6 -Query @{
                     stdate = $r.Start; eddate = $r.End
                     cpage  = $page;    rows   = 100
                     shcate = $g
